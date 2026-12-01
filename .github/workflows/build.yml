@@ -1,0 +1,113 @@
+# Builds the Windows and Mac apps and publishes them as a GitHub Release.
+# Runs when a version tag like v1.0.0 is pushed, or manually from the Actions tab
+# (manual runs build and test, and keep the files as downloadable artifacts).
+
+name: Build apps
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: Impact-Clip-Finder-Windows
+          - os: macos-15-intel
+            artifact: Impact-Clip-Finder-Mac-Intel
+          - os: macos-15
+            artifact: Impact-Clip-Finder-Mac-Apple-Silicon
+    runs-on: ${{ matrix.os }}
+    env:
+      APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0-dev' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-build.txt
+          which deno || where deno || true
+
+      - name: Fetch yt-dlp wheels to ship inside the app
+        shell: bash
+        run: |
+          YTDLP=$(python -c "import importlib.metadata as m; print(m.version('yt-dlp'))")
+          EJS=$(python -c "import importlib.metadata as m; print(m.version('yt-dlp-ejs'))")
+          python -m pip download --no-deps --only-binary=:all: -d wheels "yt-dlp==$YTDLP" "yt-dlp-ejs==$EJS"
+          ls -la wheels
+
+      - name: Fetch fonts (Rajdhani, Orbitron) for offline use
+        shell: bash
+        run: |
+          mkdir -p static/fonts
+          base=https://github.com/google/fonts/raw/main/ofl
+          for w in Medium SemiBold Bold; do
+            curl -fsSL -o "static/fonts/Rajdhani-$w.ttf" "$base/rajdhani/Rajdhani-$w.ttf" || echo "skip Rajdhani-$w"
+          done
+          curl -fsSL -o static/fonts/Orbitron-Variable.ttf "$base/orbitron/Orbitron%5Bwght%5D.ttf" || echo "skip Orbitron"
+          ls -la static/fonts
+
+      - name: Build app
+        shell: bash
+        run: |
+          sed -i.bak "s/^APP_VERSION = .*/APP_VERSION = \"${APP_VERSION#v}\"/" app.py
+          pyinstaller --noconfirm clipfinder.spec
+
+      - name: Self-test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          "dist/Impact Clip Finder.app/Contents/MacOS/Impact Clip Finder" --selftest "$PWD/selftest.json" || STATUS=$?
+          cat selftest.json
+          exit ${STATUS:-0}
+
+      - name: Self-test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\Impact Clip Finder\Impact Clip Finder.exe" -ArgumentList "--selftest", "$PWD\selftest.json" -Wait -PassThru
+          Get-Content selftest.json
+          exit $p.ExitCode
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent "dist/Impact Clip Finder.app" "${{ matrix.artifact }}.zip"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path "dist\Impact Clip Finder" -DestinationPath "${{ matrix.artifact }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.zip
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Impact Clip Finder ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          files: out/*.zip

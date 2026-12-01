@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+cache/
+bin/
+build/
+dist/
+wheels/
+static/fonts/
+settings.json
+*.bak
+.DS_Store

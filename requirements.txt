@@ -1,0 +1,4 @@
+# Running from source (install.command sets this up)
+yt-dlp[default]
+imageio-ffmpeg
+deno

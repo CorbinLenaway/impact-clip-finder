@@ -1,0 +1,5 @@
+# Building the packaged app (used by GitHub Actions)
+-r requirements.txt
+pywebview>=5
+pyinstaller>=6.10
+certifi
