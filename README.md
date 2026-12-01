@@ -12,6 +12,8 @@ Finds every time a YouTube race broadcast's commentators mention Impact SimSport
 
 Not sure which Mac you have? Apple menu → **About This Mac**. It says **Chip: Apple M…** or **Processor: Intel**.
 
+If the Apple-chip download isn't available, use the Intel one: it works on every Mac. On an Apple-chip Mac, macOS will offer to install Rosetta the first time you open it. Click **Install**.
+
 ## First launch
 
 The app isn't signed with a paid Apple/Microsoft certificate, so your computer will warn you the first time. This only happens once.

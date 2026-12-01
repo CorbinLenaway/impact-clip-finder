@@ -28,7 +28,9 @@ jobs:
             artifact: Impact-Clip-Finder-Windows
           - os: macos-15-intel
             artifact: Impact-Clip-Finder-Mac-Intel
-          - os: macos-14
+          # Apple-chip runners are often short on capacity; if this one doesn't build,
+          # the release still ships, and the Intel Mac app runs on Apple chips via Rosetta.
+          - os: macos-15
             artifact: Impact-Clip-Finder-Mac-Apple-Silicon
     runs-on: ${{ matrix.os }}
     steps:
@@ -105,36 +107,32 @@ jobs:
 
   release:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # Publish whatever built successfully, even if one platform didn't get a runner
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Is this version already released?
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          V="v$(tr -d '[:space:]' < VERSION)"
-          echo "tag=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "$V" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"; echo "$V already released; bump VERSION to publish a new one."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: actions/download-artifact@v4
-        if: steps.check.outputs.exists == 'false'
         with:
           path: out
           merge-multiple: true
 
-      - uses: softprops/action-gh-release@v2
-        if: steps.check.outputs.exists == 'false'
-        with:
-          tag_name: ${{ steps.check.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: Impact Clip Finder ${{ steps.check.outputs.tag }}
-          body_path: RELEASE_NOTES.md
-          make_latest: true
-          files: out/*.zip
+      - name: Create the release, or add any app files it's missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out || true
+          shopt -s nullglob
+          files=(out/*.zip)
+          if [ ${#files[@]} -eq 0 ]; then echo "Nothing built"; exit 1; fi
+          V="v$(tr -d '[:space:]' < VERSION)"
+          if gh release view "$V" >/dev/null 2>&1; then
+            have=$(gh release view "$V" --json assets -q '.assets[].name')
+            for f in "${files[@]}"; do
+              if ! grep -qx "$(basename "$f")" <<< "$have"; then gh release upload "$V" "$f"; echo "added $f"; fi
+            done
+          else
+            gh release create "$V" "${files[@]}" --target "$GITHUB_SHA" \
+              --title "Impact Clip Finder $V" --notes-file RELEASE_NOTES.md --latest
+          fi
