@@ -1,12 +1,13 @@
-# Builds the Windows and Mac apps and publishes them as a GitHub Release.
-# Runs when a version tag like v1.0.0 is pushed, or manually from the Actions tab
-# (manual runs build and test, and keep the files as downloadable artifacts).
+# Builds the Windows and Mac apps on every push to main, self-tests them, and publishes
+# a GitHub Release named after the VERSION file (e.g. v1.0.0) if that release doesn't
+# exist yet. To ship a new version: bump VERSION and push.
 
 name: Build apps
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["README.md", "RELEASE_NOTES.md"]
   workflow_dispatch:
 
 permissions:
@@ -25,11 +26,12 @@ jobs:
           - os: macos-15
             artifact: Impact-Clip-Finder-Mac-Apple-Silicon
     runs-on: ${{ matrix.os }}
-    env:
-      APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0-dev' }}
-
     steps:
       - uses: actions/checkout@v4
+
+      - name: Read version
+        shell: bash
+        run: echo "APP_VERSION=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@v5
         with:
@@ -64,7 +66,7 @@ jobs:
       - name: Build app
         shell: bash
         run: |
-          sed -i.bak "s/^APP_VERSION = .*/APP_VERSION = \"${APP_VERSION#v}\"/" app.py
+          sed -i.bak "s/^APP_VERSION = .*/APP_VERSION = \"$APP_VERSION\"/" app.py
           pyinstaller --noconfirm clipfinder.spec
 
       - name: Self-test (macOS)
@@ -98,16 +100,36 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Is this version already released?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(tr -d '[:space:]' < VERSION)"
+          echo "tag=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "$V" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"; echo "$V already released; bump VERSION to publish a new one."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/download-artifact@v4
+        if: steps.check.outputs.exists == 'false'
         with:
           path: out
           merge-multiple: true
+
       - uses: softprops/action-gh-release@v2
+        if: steps.check.outputs.exists == 'false'
         with:
-          name: Impact Clip Finder ${{ github.ref_name }}
+          tag_name: ${{ steps.check.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Impact Clip Finder ${{ steps.check.outputs.tag }}
           body_path: RELEASE_NOTES.md
+          make_latest: true
           files: out/*.zip

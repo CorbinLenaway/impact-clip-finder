@@ -58,4 +58,4 @@ Clips are saved to **Videos → Impact Clips** on Windows or **Movies → Impact
 
 - `app.py` is the engine (caption search, clip downloads, local web server). `static/index.html` is the interface. `desktop.py` opens it in an app window. `updater.py` keeps yt-dlp current in the packaged app.
 - **Run from source on a Mac:** `bash install.command` once, then `bash start.command`.
-- **Release a new version:** push a tag like `v1.0.1`. GitHub Actions builds the Windows, Mac Intel and Mac Apple Silicon apps, self-tests each one, and publishes them under Releases. The download links above always point to the latest release.
+- **Release a new version:** change the number in `VERSION` and push to `main`. GitHub Actions builds the Windows, Mac Intel and Mac Apple Silicon apps, self-tests each one, and publishes them as a new Release. The download links above always point to the latest release.
