@@ -25,6 +25,8 @@ The app isn't signed with a paid Apple/Microsoft certificate, so your computer w
 
 Keep the whole folder together. You can make a shortcut to the .exe for your desktop or taskbar.
 
+If the app shows an error instead of opening, delete the extracted folder, right-click the zip → **Properties** → tick **Unblock** → **OK**, and extract it again.
+
 ### Mac
 1. Double-click the downloaded zip to unzip it, then drag **Impact Clip Finder** into your **Applications** folder.
 2. Open it. macOS will say it can't verify the app. Click **Done**.

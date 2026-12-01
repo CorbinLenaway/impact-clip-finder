@@ -36,6 +36,44 @@ def setup_logging():
     print(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} Impact Clip Finder {app.APP_VERSION} =====")
 
 
+def unblock_windows_files():
+    """Remove Windows' "downloaded from the internet" mark from the app's own files.
+
+    Explorer tags files extracted from a downloaded zip, and .NET then refuses to load
+    the DLL that draws the app window (pythonnet's Python.Runtime.dll). Removing the
+    tag (the Zone.Identifier stream, same as "Unblock" in Properties) fixes it.
+    """
+    if not (app.IS_WIN and app.FROZEN):
+        return 0
+    removed = 0
+    for p in app.BUNDLE_DIR.rglob("*"):
+        if p.suffix.lower() in (".dll", ".pyd", ".exe"):
+            try:
+                os.remove(str(p) + ":Zone.Identifier")
+                removed += 1
+            except OSError:
+                pass
+    exe = Path(sys.executable)
+    try:
+        os.remove(str(exe) + ":Zone.Identifier")
+        removed += 1
+    except OSError:
+        pass
+    if removed:
+        print(f"Unblocked {removed} downloaded files")
+    return removed
+
+
+def open_in_browser_forever(url, reason=""):
+    """Fallback when the app window can't open: use the default browser instead."""
+    import webbrowser
+    if reason:
+        print(f"App window unavailable ({reason}); opening in the browser instead")
+    webbrowser.open(url)
+    while True:
+        time.sleep(3600)
+
+
 def setup_tools():
     """Put the bundled ffmpeg and Deno on PATH and load the newest yt-dlp."""
     if not app.FROZEN:
@@ -101,6 +139,18 @@ def selftest():
             raise RuntimeError("fuzzy match failed")
         return f"{len(hits)} hit"
 
+    def window_toolkit():
+        if app.IS_WIN:
+            dll = next(app.BUNDLE_DIR.rglob("Python.Runtime.dll"))
+            with open(str(dll) + ":Zone.Identifier", "w") as f:   # pretend it was downloaded
+                f.write("[ZoneTransfer]\nZoneId=3\n")
+            unblock_windows_files()
+            import clr  # noqa: F401  (pythonnet: what the Windows app window needs)
+            return "pythonnet loads after unblocking"
+        import webview  # noqa: F401
+        return "pywebview imports"
+
+    check("window_toolkit", window_toolkit)
     check("yt_dlp", ytdlp)
     check("yt_dlp_ejs", ejs)
     check("ffmpeg", ffmpeg)
@@ -116,6 +166,7 @@ def selftest():
 
 def main():
     setup_logging()
+    unblock_windows_files()
     versions = setup_tools()
     if "--selftest" in sys.argv:
         sys.exit(selftest())
@@ -126,27 +177,22 @@ def main():
         updater.check_in_background(app.DATA_DIR / "updates", versions.get("yt-dlp"))
 
     if "--browser" in sys.argv:
-        import webbrowser
-        webbrowser.open(url)
-        while True:
-            time.sleep(3600)
+        open_in_browser_forever(url)
 
     try:
         import webview
-    except Exception:
+        window = webview.create_window(
+            "Impact Clip Finder", url,
+            width=1440, height=900, min_size=(1024, 680),
+            background_color="#000000", text_select=True,
+        )
+        app.WINDOW = window
+        webview.start()
+    except Exception as e:
+        # Never leave the user with a crash: the app still works in their browser
         traceback.print_exc()
-        import webbrowser
-        webbrowser.open(url)
-        while True:
-            time.sleep(3600)
-
-    window = webview.create_window(
-        "Impact Clip Finder", url,
-        width=1440, height=900, min_size=(1024, 680),
-        background_color="#000000", text_select=True,
-    )
-    app.WINDOW = window
-    webview.start()
+        app.WINDOW = None
+        open_in_browser_forever(url, repr(e))
 
 
 if __name__ == "__main__":
