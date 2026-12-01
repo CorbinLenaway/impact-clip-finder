@@ -48,6 +48,7 @@ exe = EXE(
     name=APP_NAME,
     console=False,
     upx=False,
+    icon="assets/icon.ico" if IS_WIN else "assets/icon.icns",
 )
 
 coll = COLLECT(exe, a.binaries, a.datas, upx=False, name=APP_NAME)
@@ -57,6 +58,7 @@ if sys.platform == "darwin":
         coll,
         name=APP_NAME + ".app",
         bundle_identifier="com.impactsimsport.clipfinder",
+        icon="assets/icon.icns",
         info_plist={
             "CFBundleDisplayName": APP_NAME,
             "CFBundleShortVersionString": os.environ.get("APP_VERSION", "1.0.0"),
