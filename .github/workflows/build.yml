@@ -13,6 +13,11 @@ on:
 permissions:
   contents: write
 
+# A newer push replaces a build that's still running or waiting
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     strategy:
@@ -23,7 +28,7 @@ jobs:
             artifact: Impact-Clip-Finder-Windows
           - os: macos-15-intel
             artifact: Impact-Clip-Finder-Mac-Intel
-          - os: macos-15
+          - os: macos-14
             artifact: Impact-Clip-Finder-Mac-Apple-Silicon
     runs-on: ${{ matrix.os }}
     steps:
